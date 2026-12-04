@@ -111,7 +111,18 @@ class SliceScroller:
 # 1. ENVIRONMENT TOGGLE
 # Set DEBUG = True for your ARM laptop (Weekend)
 # Set DEBUG = False for the GPU Cluster (Monday)
-DEBUG = True 
+DEBUG = True
+
+def get_unet_config(debug):
+    """Return the (channels, strides) for the UNet in each mode.
+
+    MONAI requires len(strides) == len(channels) - 1, so each mode needs
+    its own stride tuple: the cluster model has 5 channel levels and needs
+    4 strides, while the DEBUG model has 3 levels and needs 2 (see #12).
+    """
+    if debug:
+        return (32, 64, 128), (2, 2)
+    return (32, 64, 128, 256, 512), (2, 2, 2, 2)
 def run_validation(model, val_loader, device, patch_size):
     model.eval()
     dice_metric = DiceMetric(include_background=False, reduction="mean")
@@ -153,13 +164,14 @@ def train():
         PATCH_SIZE = (128, 128, 3)
         BATCH_SIZE = 1  # Safer for 8GB shared memory
         NUM_EPOCHS = 10
-        UNET_CHANNELS = (32, 64, 128) # Slim model
     else:
         print("🚀 RUNNING IN CLUSTER MODE (GPU CLUSTER)")
         PATCH_SIZE = (128, 128, 64) # Increased depth
         BATCH_SIZE = 4
         NUM_EPOCHS = 100
-        UNET_CHANNELS = (32, 64, 128, 256, 512) # Full model
+
+    # UNet channels/strides per mode (see get_unet_config)
+    UNET_CHANNELS, UNET_STRIDES = get_unet_config(DEBUG)
 
     # 2. LOADERS
     train_loader, val_loader = get_coca_loaders(TRAIN_P, VAL_P, PATCH_SIZE, BATCH_SIZE)
@@ -215,7 +227,7 @@ def train():
         in_channels=1,
         out_channels=1,
         channels=UNET_CHANNELS,
-        strides=(2, 2,1),
+        strides=UNET_STRIDES,
         num_res_units=2,
     ).to(device)
 
