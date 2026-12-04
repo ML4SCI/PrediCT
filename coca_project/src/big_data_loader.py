@@ -29,8 +29,11 @@ def _base_load_transforms(use_cardiac_mask: bool) -> list:
     img_keys = ["image", "cardiac_mask"] if use_cardiac_mask else ["image"]
 
     transforms = [
-        LoadImaged(keys=keys),
-        EnsureChannelFirstd(keys=keys),
+        # allow_missing_keys: a scan without a cardiac mask has no
+        # "cardiac_mask" key at all (see build_file_dicts), so it is left
+        # unmasked instead of being masked by something that is not a mask.
+        LoadImaged(keys=keys, allow_missing_keys=True),
+        EnsureChannelFirstd(keys=keys, allow_missing_keys=True),
 
         # Crop to body, ignoring air/lungs — applied to all keys together
         # so spatial alignment is preserved
@@ -39,6 +42,7 @@ def _base_load_transforms(use_cardiac_mask: bool) -> list:
             source_key="image",
             select_fn=lambda x: x > -200,
             margin=10,
+            allow_missing_keys=True,
         ),
 
         # Intensity normalisation: calcium is 200–700 HU, bone 700–1000 HU.
@@ -60,7 +64,7 @@ def _base_load_transforms(use_cardiac_mask: bool) -> list:
             # cardiac_mask is binary {0,1} — simple elementwise multiply
             # We use a Lambda here since MONAI has no built-in MaskIntensityd
             # that handles the channel dim correctly post-EnsureChannelFirst.
-            AsDiscreted(keys=["cardiac_mask"], threshold=0.5),
+            AsDiscreted(keys=["cardiac_mask"], threshold=0.5, allow_missing_keys=True),
             # Now apply: image = image * cardiac_mask
             # ConcatItemsd stacks along channel, we then use a custom fn.
             # Simpler: just use a direct torch op via ToTensord + manual mask.
@@ -85,41 +89,46 @@ def get_transforms(patch_size: tuple, use_cardiac_mask: bool = USE_CARDIAC_MASK)
             pos=2,           # increased from 1 — calcium is very sparse
             neg=1,
             num_samples=4,
+            allow_missing_keys=True,
         ),
 
         # Pad if any patch is smaller than patch_size (edge cases)
-        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant"),
+        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant",
+                    allow_missing_keys=True),
 
         # Cast before augmentation to avoid dtype surprises
         CastToTyped(
             keys=["image"] + (["cardiac_mask"] if use_cardiac_mask else []),
             dtype=torch.float32,
+            allow_missing_keys=True,
         ),
         CastToTyped(keys=["label"], dtype=torch.uint8),
         AsDiscreted(keys=["label"], threshold=0.5),
 
         # Augmentation — axis-aligned only, since calcium deposits are small
         # and aggressive rotation would destroy the HU-based signal
-        RandFlipd(keys=keys, spatial_axis=[0], prob=0.5),
-        RandFlipd(keys=keys, spatial_axis=[1], prob=0.5),
-        RandRotate90d(keys=keys, prob=0.5, max_k=3),
+        RandFlipd(keys=keys, spatial_axis=[0], prob=0.5, allow_missing_keys=True),
+        RandFlipd(keys=keys, spatial_axis=[1], prob=0.5, allow_missing_keys=True),
+        RandRotate90d(keys=keys, prob=0.5, max_k=3, allow_missing_keys=True),
 
         # Gaussian noise on image only, AFTER all spatial ops
         RandGaussianNoised(keys=["image"], prob=0.2, mean=0.0, std=0.05),
 
-        ToTensord(keys=keys),
+        ToTensord(keys=keys, allow_missing_keys=True),
     ])
 
     val_transforms = Compose(shared + [
         # Val needs the same spatial padding as train for consistent tensor shapes
-        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant"),
+        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant",
+                    allow_missing_keys=True),
         CastToTyped(
             keys=["image"] + (["cardiac_mask"] if use_cardiac_mask else []),
             dtype=torch.float32,
+            allow_missing_keys=True,
         ),
         CastToTyped(keys=["label"], dtype=torch.uint8),
         AsDiscreted(keys=["label"], threshold=0.5),
-        ToTensord(keys=keys),
+        ToTensord(keys=keys, allow_missing_keys=True),
     ])
 
     return train_transforms, val_transforms
@@ -164,9 +173,11 @@ def build_file_dicts(df: pd.DataFrame, use_cardiac_mask: bool) -> list[dict]:
         d = {"image": r["image_path"], "label": r["mask_path"]}
         if use_cardiac_mask and pd.notna(r.get("cardiac_mask_path")):
             d["cardiac_mask"] = r["cardiac_mask_path"]
-        elif use_cardiac_mask:
-            # Cardiac mask missing for this scan — fall back gracefully
-            d["cardiac_mask"] = r["image_path"]   # will be overwritten by ones
+        # No cardiac mask for this scan: leave the key out. The transforms
+        # accept a missing "cardiac_mask" and MaskedCacheDataset only masks
+        # when the key is present, so the image is used unmasked. (Pointing
+        # the key at the CT itself would threshold raw HU at 0.5 and erase
+        # every voxel at or below 0 HU, e.g. all epicardial fat.)
         rows.append(d)
     return rows
 
