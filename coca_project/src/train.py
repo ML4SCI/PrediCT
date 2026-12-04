@@ -13,7 +13,7 @@ from monai.networks.nets import UNet
 from monai.losses import DiceFocalLoss
 from monai.inferers import sliding_window_inference
 from monai.metrics import DiceMetric
-from monai.transforms import AsDiscrete
+from monai.transforms import Activations, AsDiscrete, Compose
 
 from data.big_data_loader import get_coca_loaders
 
@@ -224,7 +224,11 @@ def debug_visualise_positive(val_parquet: str):
 def run_validation(model, val_loader, device, patch_size):
     model.eval()
     dice_metric = DiceMetric(include_background=False, reduction="mean")
-    post        = AsDiscrete(threshold=0.5)
+    # The UNet has no output activation (DiceFocalLoss applies sigmoid
+    # itself), so outputs are logits: apply sigmoid before thresholding at
+    # 0.5. Thresholding the logits at 0.5 would mean probability > 0.62.
+    post_pred   = Compose([Activations(sigmoid=True), AsDiscrete(threshold=0.5)])
+    post_label  = AsDiscrete(threshold=0.5)
 
     with torch.no_grad():
         for val_data in tqdm(val_loader, desc="  Validation", leave=False):
@@ -232,8 +236,8 @@ def run_validation(model, val_loader, device, patch_size):
             labels  = val_data["label"].to(device)
             outputs = sliding_window_inference(images, patch_size, 4, model, overlap=0.5)
             dice_metric(
-                y_pred=[post(i) for i in outputs],
-                y     =[post(i) for i in labels],
+                y_pred=[post_pred(i) for i in outputs],
+                y     =[post_label(i) for i in labels],
             )
 
     score = dice_metric.aggregate().item()

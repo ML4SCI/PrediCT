@@ -12,7 +12,7 @@ from monai.visualize import matshow3d
 from data.big_data_loader import get_coca_loaders
 from monai.inferers import sliding_window_inference
 from monai.metrics import DiceMetric
-from monai.transforms import AsDiscrete
+from monai.transforms import Activations, AsDiscrete, Compose
 
 
 def save_audit_image(inputs, labels, conf_map, batch_idx, epoch):
@@ -116,7 +116,9 @@ def run_validation(model, val_loader, device, patch_size):
     model.eval()
     dice_metric = DiceMetric(include_background=False, reduction="mean")
     post_label = AsDiscrete(threshold=0.5)
-    post_pred = AsDiscrete(threshold=0.5)
+    # Model outputs are logits (no final activation): sigmoid first, so the
+    # 0.5 cut-off is on probability, as in training (DiceFocalLoss(sigmoid=True)).
+    post_pred = Compose([Activations(sigmoid=True), AsDiscrete(threshold=0.5)])
 
     print("🩺 Running Validation...")
     with torch.no_grad():
@@ -239,6 +241,8 @@ def train():
     else:
         print("🆕 No existing model found. Starting from scratch.")
 
+    best_metric = 0.0   # outside the epoch loop, or every epoch counts as "best"
+
 # 2. Update your loop range so you don't overwrite previous epoch numbers
     for epoch in range(NUM_EPOCHS):
         model.train()
@@ -295,7 +299,6 @@ def train():
 # --- VALIDATION STEP ---
         val_dice = run_validation(model, val_loader, device, PATCH_SIZE)
         print(f"Epoch {epoch} Metrics: | Dice: {val_dice:.4f}")
-        best_metric=0
         # Save if this is the best version yet
         if val_dice > best_metric:
             best_metric = val_dice
