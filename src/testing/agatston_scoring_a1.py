@@ -109,15 +109,30 @@ def compute_model_agatston_a1(pred_mask, img_array, spacing):
     return total_agatston
 
 def get_transforms():
+    # "hu" is an unscaled copy of the CT that goes through the same orientation,
+    # crop and pad as the model input, so every predicted voxel can be paired
+    # with its own HU value when scoring.
+    keys = ["image", "hu"]
     return Compose([
-        LoadImaged(keys=["image"]),
-        EnsureChannelFirstd(keys=["image"]),
-        Orientationd(keys=["image"], axcodes="RAS"),
+        LoadImaged(keys=keys),
+        EnsureChannelFirstd(keys=keys),
+        Orientationd(keys=keys, axcodes="RAS"),
         ScaleIntensityRanged(keys=["image"], a_min=HU_MIN, a_max=HU_MAX, b_min=0.0, b_max=1.0, clip=True),
-        CropForegroundd(keys=["image"], source_key="image"),
-        SpatialPadd(keys=["image"], spatial_size=PATCH_SIZE),
-        EnsureTyped(keys=["image"])
+        CropForegroundd(keys=keys, source_key="image"),
+        SpatialPadd(keys=keys, spatial_size=PATCH_SIZE),
+        EnsureTyped(keys=keys)
     ])
+
+def to_axial_slices(pred, batch):
+    """Return (pred, hu) as (Z, Y, X) arrays on the model's grid, plus its (x, y, z) spacing.
+
+    MONAI tensors are (X, Y, Z) after RAS orientation, crop and pad, while the
+    scoring functions iterate over axial slices along axis 0. The HU volume must
+    come from the same transformed grid as the prediction, not from the raw file.
+    """
+    hu = batch["hu"][0].cpu().numpy()
+    spacing = [float(s) for s in batch["hu"].pixdim]
+    return np.transpose(pred, (2, 1, 0)), np.transpose(hu, (2, 1, 0)), spacing
 
 def build_model():
     return UNet(
@@ -157,7 +172,7 @@ def evaluate_agatston():
         xml_agatston = compute_xml_agatston(pid, dicom_dir, xml_path)
         
         # 2. Compute Model Prediction Agatston
-        item = {"image": str(img_path)}
+        item = {"image": str(img_path), "hu": str(img_path)}
         batch = transforms(item)
         vimg = batch["image"].unsqueeze(0).to(DEVICE)
         
@@ -171,11 +186,8 @@ def evaluate_agatston():
         pred = torch.sigmoid(vout[0, 0]).cpu().numpy()
         pred_bin = (pred > 0.5).astype(np.float32)
         
-        orig_img_sitk = sitk.ReadImage(str(img_path))
-        orig_img_array = sitk.GetArrayFromImage(orig_img_sitk)
-        spacing = orig_img_sitk.GetSpacing()
-        
-        model_agatston = compute_model_agatston_a1(pred_bin, orig_img_array, spacing)
+        pred_zyx, hu_zyx, spacing = to_axial_slices(pred_bin, batch)
+        model_agatston = compute_model_agatston_a1(pred_zyx, hu_zyx, spacing)
         
         results.append({
             "Scan_ID": sid,
