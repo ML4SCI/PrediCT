@@ -1,4 +1,4 @@
-data/
+/data/
 COCA_scripts/
 .DS_Store
 docs/
@@ -6,7 +6,7 @@ src/README.md
 weekly/
 experiments/template/
 CLAUDE.md
-README.md
+/README.md
 # nnU-Net data directories (large, generated locally)
 nnunet/preprocessed/
 nnunet/results/
@@ -14,3 +14,7 @@ nnunet/results/
 .kaggle/
 kaggle/.env
 nnunet/
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+.claude/

@@ -1,0 +1,19 @@
+experiment:
+  id: exp-017
+  name: final-volumes-qc
+  description: QC of the final COCA volume deliverable (eat_volumes_v2.csv, ADR-016) against v1 and published ranges
+  date_started: 2026-12-11
+
+data:
+  v2: data/COCA_dataset/eat_volumes_v2.csv
+  v1: data/COCA_dataset/eat_volumes_ensemble.csv
+  postprocess_config: experiments/exp-014-final-postproc/config.yaml
+
+literature:   # docs/scope.md D5
+  commandeur_2018_eat_median_iqr: [78, 57, 106]   # epicardial, NCCT, 250 patients
+  rodrigues_2016_mean_epi_para: [97.9, 103.6]
+  wang_2025_eat_mean_range: [118.9, 41, 253]
+
+qc:
+  n_random_overlays: 6
+seed: 42
