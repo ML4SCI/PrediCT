@@ -1,0 +1,71 @@
+{
+ "slicer": "5.13.0-2026-11-09 arm64",
+ "scan": "c1167b5379c9",
+ "checks": {
+  "dicom_single_series": {
+   "ok": true,
+   "detail": "1 series"
+  },
+  "dicom_loads_as_volume": {
+   "ok": true,
+   "detail": "shape=(46, 512, 512) spacing=(0.46289062500000006, 0.46289062500000006, 3.0000000000000004)"
+  },
+  "dicom_in_HU": {
+   "ok": true,
+   "detail": "min=-1024 max=1220"
+  },
+  "effect_Draw_exists": {
+   "ok": true,
+   "detail": ""
+  },
+  "step1_sac_drawn": {
+   "ok": true,
+   "detail": "1655536 voxels"
+  },
+  "effect_FillBetweenSlices_exists": {
+   "ok": true,
+   "detail": ""
+  },
+  "effect_Erase_exists": {
+   "ok": true,
+   "detail": ""
+  },
+  "effect_Threshold_exists": {
+   "ok": true,
+   "detail": ""
+  },
+  "step2_epi_only_inside_sac": {
+   "ok": true,
+   "detail": "0 voxels outside sac"
+  },
+  "step2_epi_equals_fat_in_sac": {
+   "ok": true,
+   "detail": "epi=176705 expected=176705"
+  },
+  "step2_sac_not_erased_by_overlap": {
+   "ok": true,
+   "detail": "sac lost 0 voxels"
+  },
+  "step3_para_excludes_sac": {
+   "ok": true,
+   "detail": "0 voxels in sac"
+  },
+  "step3_para_only_fat_HU": {
+   "ok": true,
+   "detail": "0 non-fat voxels"
+  },
+  "step3_para_equals_expected": {
+   "ok": true,
+   "detail": "para=571694 expected=571694"
+  },
+  "save_seg_nrrd": {
+   "ok": true,
+   "detail": "/private/tmp/claude-501/-Users-shreyaschitransh-code-eat-segmentation/92a215bf-3d47-4b10-9cd4-3b16194cbadc/scratchpad/verify/out/c1167b5379c9.seg.nrrd"
+  }
+ },
+ "volumes_ml": {
+  "sac": 1064.1838255004886,
+  "epi": 113.58653806686405,
+  "para_standin": 367.48672812652603
+ }
+}

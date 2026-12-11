@@ -1,0 +1,21 @@
+experiment:
+  id: exp-016
+  name: dp2-rereport
+  description: Re-report Decision Point 2 on the registered Visual Lab GT with the metrics agreed with Katy (Q-008) — surface Dice @2 mm + volume correlation — alongside strict Dice. No new variants.
+  date_started: 2026-12-11
+
+data:
+  postprocess_config: experiments/exp-014-final-postproc/config.yaml   # variants frozen there (ADR-015)
+  ensemble: data/visual_lab_nifti/nnunet_pred_ens3_tta/
+
+evaluation:
+  tol_mm: 2.0                       # surface Dice tolerance, as in exp-010 / Q-008
+  variants:                         # all already scored on VL; this adds metrics only
+    V0_raw_fold0: exp-012 baseline (raw nnU-Net fold 0)
+    shipped_csv: definition behind eat_volumes_ensemble.csv (ensemble epi; para = ensemble para within 10 mm outside SAM2 pericardium)
+    W0_v4_fold0: exp-013 V4 (TS pericardium)
+    W3_vote: ADR-015 epi (pericardium vote) + shell para
+    W4_vote_median: W3 + 3x3 median
+    W6_lungmed_shell: W3 epi + lung mediastinum ∪ shell para
+  reference_exp010_tol_dice_epi_unregistered_gt: 0.373   # what Katy saw in August
+seed: 42

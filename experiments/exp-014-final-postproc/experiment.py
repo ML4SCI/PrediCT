@@ -52,14 +52,13 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 import yaml
-from scipy.ndimage import binary_fill_holes, distance_transform_edt, label, median_filter
-from skimage.morphology import convex_hull_image
 
 EXPERIMENT_DIR = Path(__file__).parent if "__file__" in dir() else Path.cwd()
 REPO = EXPERIMENT_DIR.parents[1]
 sys.path.insert(0, str(REPO))
-from src.data.visual_lab import crop_slices  # noqa: E402
+from src.data.visual_lab import load_case  # noqa: E402
 from src.evaluation.metrics import dice, recall_precision  # noqa: E402
+from src.inference.postprocess import build_masks  # noqa: E402
 
 RUN_VISUAL_LAB = True   # flipped once, after the COCA QC overlays were checked (see README)
 
@@ -78,62 +77,14 @@ print(f"Experiment: {config['experiment']['id']}; variants: {VARIANTS}; RUN_VISU
 # %% [markdown]
 # ## Building blocks
 #
-# Implemented exactly as described in `config.yaml`.
+# Implemented in `src/inference/postprocess.py` (moved there 2026-11-15 when exp-015 reused it), exactly as described
+# in `config.yaml`.
 
 # %%
-def largest_cc(m):
-    lab, n = label(m)
-    if n <= 1:
-        return m.astype(bool)
-    return lab == (np.bincount(lab.ravel())[1:].argmax() + 1)
-
-
-def slice_hull(m):
-    out = np.zeros_like(m, dtype=bool)
-    for z in range(m.shape[2]):
-        if m[:, :, z].any():
-            out[:, :, z] = convex_hull_image(m[:, :, z])
-    return out
-
-
-def slice_fill(m):
-    out = np.zeros_like(m, dtype=bool)
-    for z in range(m.shape[2]):
-        out[:, :, z] = binary_fill_holes(m[:, :, z])
-    return out
-
-
-def shell(P, zooms):
-    return distance_transform_edt(~P, sampling=zooms) <= D["shell_mm"]
-
-
 def build(d):
-    """Masks for one case. d: ct, pred0, pred, P_ts, M, T, A, heart, P_sam_raw, zooms."""
-    A = d["A"]
-    fat_raw = (d["ct"] >= LO) & (d["ct"] <= HI)
-    fat = fat_raw & ~A
-    fat_med = median_filter(fat.astype(np.uint8), size=(*D["median_kernel"], 1)).astype(bool)
-    P_ts = d["P_ts"]
-    P_hull = slice_fill(largest_cc(P_ts)) & ~A
-    P_sam = slice_fill(largest_cc(d["P_sam_raw"])) & ~A
-    P_nn = slice_fill(largest_cc((d["pred"] == 1) | d["heart"])) & ~A
-    P_vote = (P_hull.astype(int) + P_sam + P_nn) >= 2
-    med_lung = slice_hull(d["T"]) & ~d["T"] & ~P_vote & ~A
-    fg = (d["pred"] > 0) & ~A
-    M, z = d["M"], d["zooms"]
-    sh_ts, sh_hull, sh_vote = shell(P_ts, z), shell(P_hull, z), shell(P_vote, z)
-    out = {
-        # W0/W1 reproduce exp-013 V4 exactly (no abdominal subtraction)
-        "W0_v4_fold0": (fat_raw & P_ts, (d["pred0"] > 0) & (M | sh_ts) & ~P_ts),
-        "W1_v4_ens": (fat_raw & P_ts, (d["pred"] > 0) & (M | sh_ts) & ~P_ts),
-        "W2_hull": (fat & P_hull, fg & (M | sh_hull) & ~P_hull),
-        "W3_vote": (fat & P_vote, fg & (M | sh_vote) & ~P_vote),
-        "W4_vote_median": (fat_med & P_vote, fg & fat_med & (M | sh_vote) & ~P_vote),
-        "W5_lungmed": (fat & P_vote, fat & med_lung),
-        "W6_lungmed_shell": (fat & P_vote, fat & (med_lung | sh_vote) & ~P_vote),
-    }
+    out, masks = build_masks(d, D)
     assert list(out) == VARIANTS
-    return out, dict(P_ts=P_ts, P_hull=P_hull, P_sam=P_sam, P_nn=P_nn, P_vote=P_vote, med_lung=med_lung)
+    return out, masks
 
 
 def arr(path, sl=None):
@@ -224,15 +175,7 @@ metrics = {"coca_qc_epi_mL": qc_epi.round(2).to_dict(orient="index"),
 if RUN_VISUAL_LAB:
     vl, rows = {}, []
     for p in sorted(x.name for x in (TS / "vl").iterdir()):
-        sl = crop_slices(p)
-        crop = nib.load(VL / "nnunet_input" / f"VL_{p}_0000.nii.gz")
-        L = lambda k: arr(TS / "vl" / p / f"{k}.nii.gz", sl).astype(bool)
-        d = dict(ct=np.asarray(crop.dataobj), pred0=arr(VL / "nnunet_pred" / f"VL_{p}.nii.gz"),
-                 pred=arr(REPO / D["predictions"]["ensemble"] / f"VL_{p}.nii.gz"),
-                 gt=arr(VL / "nnunet_gt_registered" / f"VL_{p}.nii.gz"), P_ts=L("pericardium"), M=L("mediastinum"),
-                 T=L("thoracic_cavity"), A=L("abdominal_cavity"), heart=arr(VL / "heart_masks" / p / "heart.nii.gz", sl).astype(bool),
-                 P_sam_raw=arr(VL / "sam2_pericardium" / f"VL_{p}.nii.gz").astype(bool),
-                 zooms=crop.header.get_zooms()[:3])
+        d = load_case(p, REPO / D["predictions"]["ensemble"])
         vox = float(np.prod(d["zooms"])) / 1000
         d["out"], d["masks"] = build(d)
         vl[p] = d
