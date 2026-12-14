@@ -3,8 +3,14 @@ from pathlib import Path
 import SimpleITK as sitk
 from tqdm import tqdm
 
-def resample_volume(volume, new_spacing=[1.0, 1.0, 1.0], is_mask=False):
-    """Resamples a volume to a target voxel spacing."""
+def resample_volume(volume, new_spacing=[1.0, 1.0, 1.0], is_mask=False, default_value=None):
+    """Resamples a volume to a target voxel spacing.
+
+    Voxels outside the input volume get default_value: 0 for masks and
+    -1024 (air) for CT images unless given.
+    """
+    if default_value is None:
+        default_value = 0 if is_mask else -1024
     original_spacing = volume.GetSpacing()
     original_size = volume.GetSize()
     
@@ -20,7 +26,7 @@ def resample_volume(volume, new_spacing=[1.0, 1.0, 1.0], is_mask=False):
     resample.SetOutputDirection(volume.GetDirection())
     resample.SetOutputOrigin(volume.GetOrigin())
     resample.SetTransform(sitk.Transform())
-    resample.SetDefaultPixelValue(volume.GetPixelIDValue())
+    resample.SetDefaultPixelValue(default_value)
 
     # Use Nearest Neighbor for masks to keep values 0 and 1
     # Use Linear for images to preserve anatomical detail

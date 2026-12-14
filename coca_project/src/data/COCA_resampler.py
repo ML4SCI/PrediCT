@@ -11,7 +11,7 @@ class COCAResampler:
         self.target_spacing = target_spacing
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-    def process_volume(self, volume, is_mask=False):
+    def process_volume(self, volume, is_mask=False, default_value=None):
         # 1. Reorient to RAS (Right, Anterior, Superior)
         # This standardizes the axis order across all scanners
         volume = sitk.DICOMOrient(volume, 'RAS')
@@ -30,7 +30,10 @@ class COCAResampler:
         resample.SetOutputDirection(volume.GetDirection())
         resample.SetOutputOrigin(volume.GetOrigin())
         resample.SetTransform(sitk.Transform())
-        resample.SetDefaultPixelValue(volume.GetPixelIDValue())
+        # voxels outside the input: 0 for masks, -1024 (air) for CT
+        if default_value is None:
+            default_value = 0 if is_mask else -1024
+        resample.SetDefaultPixelValue(default_value)
         resample.SetInterpolator(sitk.sitkNearestNeighbor if is_mask else sitk.sitkLinear)
 
         return resample.Execute(volume)
