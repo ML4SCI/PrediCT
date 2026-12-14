@@ -17,7 +17,7 @@ class COCAResampler:
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-    def resample_volume(self, volume: sitk.Image, is_mask: bool = False) -> sitk.Image:
+    def resample_volume(self, volume: sitk.Image, is_mask: bool = False, default_value=None) -> sitk.Image:
         """
         Resamples a single SimpleITK image to the target spacing.
         Uses Linear interpolation for images and Nearest Neighbor for masks.
@@ -38,7 +38,10 @@ class COCAResampler:
         resample.SetOutputDirection(volume.GetDirection())
         resample.SetOutputOrigin(volume.GetOrigin())
         resample.SetTransform(sitk.Transform())
-        resample.SetDefaultPixelValue(volume.GetPixelIDValue())
+        # voxels outside the input: 0 for masks, -1024 (air) for CT
+        if default_value is None:
+            default_value = 0 if is_mask else -1024
+        resample.SetDefaultPixelValue(default_value)
 
         if is_mask:
             # Nearest Neighbor prevents creating new label values (keeps it 0 and 1)
