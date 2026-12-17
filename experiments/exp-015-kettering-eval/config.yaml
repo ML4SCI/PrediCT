@@ -1,0 +1,21 @@
+experiment:
+  id: exp-015
+  name: kettering-eval
+  description: Score the pipeline variants (exp-014, ADR-015) against Kettering resident annotations of the exp-011 COCA test set
+  date_started: 2026-11-15
+
+data:
+  annotations: data/kettering_annotations/            # <scan>__DX_<initials>.seg.nrrd + notes; 3D Slicer, 2 layers
+  segments:                                         # (layer, label value) per segment, read from the .seg.nrrd header
+    pericardial_sac: [0, 1]
+    paracardial_fat: [0, 2]
+    epicardial_fat: [1, 1]
+  native_ct: data/annotation_test_set/EAT_annotation_scans_v1/scans/<order>_<scan>/   # DICOMs the residents labelled
+  hu_range: [-200, -30]
+  postprocess_config: experiments/exp-014-final-postproc/config.yaml   # variants are NOT changed here
+
+evaluation:
+  primary_grid: native        # our masks -> native 0.46 mm (nearest), fat re-thresholded on native HU
+  secondary_grid: nnunet_0p7  # resident labels -> our 0.7 mm grid (nearest), no re-thresholding
+  variants: [V0_raw_ensemble, shipped_csv, W0_v4_fold0, W3_vote, W4_vote_median, W6_lungmed_shell]
+seed: 42

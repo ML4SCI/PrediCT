@@ -14,7 +14,8 @@ nibabel
 scikit-image
 torch
 torchvision
-TotalSegmentator
+TotalSegmentator==2.13.0   # trunk_cavities task (pericardium, mediastinum) used by the pipeline
+nnunetv2==2.7.0           # EAT model inference (src/pipeline/run_eat_pipeline.py)
 # Segmentation models (Week 3+)
 segment-anything       # SAM v1 (Meta)
 # SAM2: install from GitHub — pip install git+https://github.com/facebookresearch/sam2.git
