@@ -77,18 +77,20 @@ def get_transforms(patch_size: tuple, use_cardiac_mask: bool = USE_CARDIAC_MASK)
     shared = _base_load_transforms(use_cardiac_mask)
 
     train_transforms = Compose(shared + [
-        # Sample patches — bias toward calcium-containing regions
+        # Pad volumes smaller than patch_size first: RandCropByPosNegLabeld
+        # refuses ROIs larger than the image.
+        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant"),
+
+        # Sample patches — bias toward calcium-containing regions. The crop
+        # must use patch_size, the ROI sliding_window_inference uses later.
         RandCropByPosNegLabeld(
             keys=keys,
             label_key="label",
-            spatial_size=(96, 96, 32),
+            spatial_size=patch_size,
             pos=2,           # increased from 1 — calcium is very sparse
             neg=1,
             num_samples=4,
         ),
-
-        # Pad if any patch is smaller than patch_size (edge cases)
-        SpatialPadd(keys=keys, spatial_size=patch_size, mode="constant"),
 
         # Cast before augmentation to avoid dtype surprises
         CastToTyped(

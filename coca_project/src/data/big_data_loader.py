@@ -38,11 +38,21 @@ def get_transforms(patch_size):
             clip=True
         ),
 
-        # 3. SAMPLE: Force the model to look at labels
+        # 3. PAD: make sure the volume is at least patch_size before sampling,
+        # otherwise RandCropByPosNegLabeld refuses ROIs larger than the image.
+        SpatialPadd(
+            keys=["image", "label"],
+            spatial_size=patch_size,
+            mode="constant"
+        ),
+
+        # 4. SAMPLE: Force the model to look at labels. The crop must use
+        # patch_size, the same ROI that sliding_window_inference uses in
+        # validation and inference.
         RandCropByPosNegLabeld(
             keys=["image", "label"],
             label_key="label",
-            spatial_size=(96, 96, 32),
+            spatial_size=patch_size,
             pos=1, # Focus heavily on the calcium labels
             neg=1,
             num_samples=4
@@ -50,14 +60,7 @@ def get_transforms(patch_size):
         ToTensord(keys=["image", "label"]),
         # 1. CAST FIRST: Prevents rounding issues on ARM/Windows
         CastToTyped(keys=["image", "label"], dtype=(torch.float32, torch.uint8)),
-        
-        # 2. EXPLICIT PADDING: Added mode to ensure it's not trying to 'reflect'
-        SpatialPadd(
-            keys=["image", "label"], 
-            spatial_size=patch_size, 
-            mode="constant"
-        ),
-        
+
         AsDiscreted(keys=["label"], threshold=0.5),
 
         # Adding back the augmentations to help the model learn

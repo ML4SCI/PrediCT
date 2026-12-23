@@ -150,7 +150,7 @@ def train():
     # Scale parameters based on hardware
     if DEBUG:
         print("🛠️ RUNNING IN DEBUG MODE (ARM LAPTOP)")
-        PATCH_SIZE = (128, 128, 3)
+        PATCH_SIZE = (96, 96, 16)  # same as train.py; the UNet can't restore a depth of 3
         BATCH_SIZE = 1  # Safer for 8GB shared memory
         NUM_EPOCHS = 10
         UNET_CHANNELS = (32, 64, 128) # Slim model
