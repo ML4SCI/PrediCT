@@ -1,5 +1,9 @@
 """Training patches must have the size that validation/inference uses."""
+import re
+
 import pytest
+
+from conftest import SRC
 
 PATCH_SIZES = [(64, 64, 16), (128, 128, 64), (96, 96, 32)]
 
@@ -69,3 +73,14 @@ def test_train_patch_is_real_data_not_padding(tmp_path, loader):
         # Body is 40 HU (0.127 after scaling); constant padding is exactly 0.
         # Gaussian noise could hit 0 exactly only by chance, hence the margin.
         assert (s["image"] != 0).float().mean() > 0.999
+
+
+@pytest.mark.parametrize("script", ["train.py", "training_lite.py"])
+def test_configured_patch_sizes_fit_the_unet(script):
+    """The full UNet downsamples by 16. Other sizes come back with a different
+    shape (depth 3 becomes 4), so the loss and validation crash."""
+    text = (SRC / script).read_text(encoding="utf-8")
+    sizes = re.findall(r"PATCH_SIZE\s*=\s*\((\d+), (\d+), (\d+)\)", text)
+    assert len(sizes) == 2   # DEBUG and cluster
+    for size in sizes:
+        assert all(int(n) % 16 == 0 for n in size), size
