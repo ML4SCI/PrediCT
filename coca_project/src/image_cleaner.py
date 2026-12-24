@@ -1,5 +1,4 @@
 import os
-import shutil
 from pathlib import Path
 from datetime import datetime, timedelta
 
@@ -8,7 +7,7 @@ def cleanup_pre_yesterday_5pm(target_dir):
     
     # 1. Calculate Yesterday at 5:00 PM
     now = datetime.now()
-    yesterday_5pm = (now - timedelta(days=1)).replace(hour=21, minute=30, second=0, microsecond=0)
+    yesterday_5pm = (now - timedelta(days=1)).replace(hour=17, minute=0, second=0, microsecond=0)
     cutoff_ts = yesterday_5pm.timestamp()
     
     print(f"Target Directory: {target_path}")
@@ -33,25 +32,17 @@ def cleanup_pre_yesterday_5pm(target_dir):
                     print(f"  [ERROR] Could not delete file {name}: {e}")
 
         # Handle Folders
+        # Handle Folders
         for name in dirs:
             dir_path = current_dir / name
-            
-            # Check if folder is empty
-            is_empty = not any(dir_path.iterdir())
-            
-            # Delete if it's empty OR if the folder itself is older than the cutoff
-            if is_empty or dir_path.stat().st_mtime < cutoff_ts:
-                try:
-                    # We use rmtree if it's old, or rmdir if we only want to remove it if empty
-                    if is_empty:
-                        dir_path.rmdir()
-                        folders_deleted += 1
-                    elif dir_path.stat().st_mtime < cutoff_ts:
-                        shutil.rmtree(dir_path)
-                        folders_deleted += 1
-                except Exception:
-                    # Folder might be in use or already deleted by a previous step
-                    pass
+        
+            # Delete folders only if they are empty
+            try:
+                if not any(dir_path.iterdir()):
+                    dir_path.rmdir()
+                    folders_deleted += 1
+            except OSError as e:
+                print(f"  [ERROR] Could not remove folder {name}: {e}")
 
     print(f"\nCleanup complete!")
     print(f"Files removed: {files_deleted}")
