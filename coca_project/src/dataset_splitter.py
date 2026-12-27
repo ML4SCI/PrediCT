@@ -3,6 +3,19 @@ from sklearn.model_selection import train_test_split
 from pathlib import Path
 
 def create_nnunet_split(parquet_path, output_dir):
+    """Split scan metadata into patient-disjoint train, validation, and test sets.
+
+    Patients are stratified by a label that is positive when any of their scans
+    has ``has_pos`` set. The scan-level rows are then written to three parquet
+    files in ``output_dir``.
+
+    Args:
+        parquet_path: Path to the input metadata parquet file.
+        output_dir: Directory for the generated split parquet files.
+
+    Raises:
+        ValueError: If required columns are missing or patient IDs are invalid.
+    """
     # Load the frozen contract
     df = pd.read_parquet(parquet_path)
 
