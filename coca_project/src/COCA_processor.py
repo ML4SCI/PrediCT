@@ -10,6 +10,17 @@ import SimpleITK as sitk
 import cv2
 from tqdm import tqdm
 
+try:
+    from coca_gated_dataset_audit import (
+        read_dicom_series_slice_geometry,
+        verify_ct_mask_alignment,
+    )
+except ImportError:
+    from .coca_gated_dataset_audit import (
+        read_dicom_series_slice_geometry,
+        verify_ct_mask_alignment,
+    )
+
 
 # ---------------------------------------------------------------------------
 # CONFIG
@@ -282,6 +293,23 @@ class COCAProcessor:
                 )
                 mask_sitk_iso = sitk.Cast(mask_sitk_iso, sitk.sitkUInt8)
 
+                # Verify slice geometry (including non-contiguous gaps) and CT/mask alignment
+                slice_geom = read_dicom_series_slice_geometry(
+                    dicom_names, series_dir=s_dir, volume=image
+                )
+                pre_align = verify_ct_mask_alignment(
+                    image, mask_sitk, stage="pre_resample", slice_geometry=slice_geom
+                )
+                post_align = verify_ct_mask_alignment(
+                    image_iso, mask_sitk_iso, stage="post_resample"
+                )
+                if not pre_align.passed or not post_align.passed:
+                    all_issues = pre_align.reasons + post_align.reasons
+                    print(
+                        f"\n  [WARNING] Patient {patient_id}: geometry/alignment check failed: "
+                        f"{', '.join(all_issues)}"
+                    )
+
                 voxel_count = int(
                     np.sum(sitk.GetArrayFromImage(mask_sitk_iso))
                 )
@@ -361,6 +389,14 @@ class COCAProcessor:
                     "slices_with_calcium":  seg_slices,
                     "cardiac_mask_path":    str(cardiac_mask_path) if cardiac_mask_path else None,
                     "original_path":        str(s_dir),
+                    "alignment": {
+                        "slice_geometry_ok":        slice_geom.passed,
+                        "pre_resample_ok":          pre_align.passed,
+                        "post_resample_ok":         post_align.passed,
+                        "nominal_slice_spacing_mm": slice_geom.nominal_spacing_mm,
+                        "max_slice_gap_error_mm":   slice_geom.max_gap_error_mm,
+                        "issues":                   pre_align.reasons + post_align.reasons,
+                    },
                 }
                 (scan_folder / f"{scan_id}_meta.json").write_text(
                     json.dumps(meta, indent=2)
@@ -375,6 +411,7 @@ class COCAProcessor:
                     "voxels":            voxel_count,
                     "has_calcium":       voxel_count > 0,
                     "num_slices":        len(seg_slices),
+                    "geometry_ok":       pre_align.passed and post_align.passed,
                     "folder_path":       str(scan_folder),
                 })
 
