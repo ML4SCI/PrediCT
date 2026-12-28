@@ -10,6 +10,8 @@ import SimpleITK as sitk
 import cv2
 from tqdm import tqdm
 
+from coca_geometry import resolve_annotation_slice, slice_geometry_from_grid
+
 
 # ---------------------------------------------------------------------------
 # CONFIG
@@ -74,13 +76,20 @@ class COCAProcessor:
     # Label parsing
     # ------------------------------------------------------------------
 
-    def parse_plist_filled(self, xml_path: Path, image_shape: tuple):
+    def parse_plist_filled(self, xml_path: Path, image_shape: tuple, geometry=None):
         """
         Parse COCA XML annotation and return a binary 3D mask.
         image_shape is (Z, Y, X) — SimpleITK array convention.
+
+        With ``geometry`` (see ``coca_geometry``), each annotation is placed by its
+        ``Point_mm`` and its ``ImageIndex`` is only checked against that, because the
+        XML numbering and the DICOM ordering need not agree (#22). Without it the
+        ``ImageIndex`` is used as before. Annotations that cannot be placed are
+        returned in the diagnostics list instead of being dropped silently.
         """
         mask = np.zeros(image_shape, dtype=np.uint8)
         segmented_slices = set()
+        diagnostics = []
         total_z, total_y, total_x = image_shape
 
         if not xml_path.exists():
@@ -91,8 +100,10 @@ class COCAProcessor:
                 data = plistlib.load(f)
 
             for img_entry in data.get("Images", []):
-                z = int(img_entry.get("ImageIndex", -1))
-                if z < 0 or z >= total_z:
+                z, note = resolve_annotation_slice(img_entry, geometry, total_z)
+                if note:
+                    diagnostics.append(note)
+                if z is None:
                     continue
 
                 for roi in img_entry.get("ROIs", []):
@@ -124,7 +135,7 @@ class COCAProcessor:
         except Exception as e:
             print(f"  [PARSING ERROR] {xml_path.name}: {e}")
 
-        return mask, sorted(segmented_slices)
+        return mask, sorted(segmented_slices), diagnostics
 
     # ------------------------------------------------------------------
     # TotalSegmentator heart masking
@@ -270,7 +281,15 @@ class COCAProcessor:
 
                 # ── 3. Parse calcium annotation ────────────────────────
                 img_array  = sitk.GetArrayFromImage(image)      # original for mask drawing
-                mask_array, seg_slices = self.parse_plist_filled(xml_path, img_array.shape)
+                geometry = slice_geometry_from_grid(
+                    image.GetOrigin(), image.GetDirection(),
+                    image.GetSpacing(), image.GetSize(),
+                )
+                mask_array, seg_slices, annotation_notes = self.parse_plist_filled(
+                    xml_path, img_array.shape, geometry,
+                )
+                for note in annotation_notes:
+                    print(f"  [ANNOTATION] {xml_path.name}: {note}")
 
                 # Resample binary mask with nearest-neighbour to preserve labels
                 mask_sitk     = sitk.GetImageFromArray(mask_array)
